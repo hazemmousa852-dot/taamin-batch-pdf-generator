@@ -1,6 +1,6 @@
 // Design reminder: this page is a neo-editorial registry desk—warm paper surfaces, amber actions, charcoal ink, and document-first hierarchy.
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import * as XLSX from "xlsx";
 import JSZip from "jszip";
 import { addDeclarationSheet, readDeclarations, validateDeclarationEstablishments, createDeclarationPdf, type Declaration } from "@/lib/declaration";
@@ -23,6 +23,7 @@ import {
   FileText,
   Hash,
   LayoutDashboard,
+  Library,
   Loader2,
   Menu,
   MoreHorizontal,
@@ -80,10 +81,12 @@ const RIBBON_URL = assetUrl("taamin-spreadsheet-ribbon.webp");
 const FORM_URL = assetUrl("taamin-form-preview.webp");
 const S6_PREVIEW_URL = assetUrl("taamin-s6-preview.png");
 const FORM31_PREVIEW_URL = assetUrl("taamin-form31-preview.png");
+const FormsLibrary = lazy(() => import("@/components/FormsLibrary"));
 GlobalWorkerOptions.workerSrc = workerSrc;
 
 type EditableKey = Exclude<keyof PersonRecord, "id">;
 type Mode = "manual" | "bulk";
+type WorkspaceView = "builder" | "library";
 
 type FieldSpec = {
   key: EditableKey;
@@ -406,6 +409,9 @@ function DateFieldInput({ id, value, onChange, placeholder, invalid }: {
 }
 
 export default function Home() {
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(() =>
+    window.location.hash === "#forms-library" ? "library" : "builder",
+  );
   const [template, setTemplate] = useState<TemplateId>("s1");
   const [sharedRecords, setSharedRecords] = useState<PersonRecord[]>(() => [makeEmptyRecord()]);
   const [s2Records, setS2Records] = useState<PersonRecord[]>(() => [makeEmptyRecord()]);
@@ -428,6 +434,21 @@ export default function Home() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const activeRecord = records.find((record) => record.id === activeId) ?? records[0];
   useEffect(() => {
+    const syncViewWithHash = () => setWorkspaceView(window.location.hash === "#forms-library" ? "library" : "builder");
+    window.addEventListener("hashchange", syncViewWithHash);
+    return () => window.removeEventListener("hashchange", syncViewWithHash);
+  }, []);
+
+  const changeWorkspace = (view: WorkspaceView) => {
+    setWorkspaceView(view);
+    setSidebarOpen(false);
+    const nextUrl = view === "library" ? `${window.location.pathname}${window.location.search}#forms-library` : `${window.location.pathname}${window.location.search}`;
+    window.history.replaceState(null, "", nextUrl);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    if (workspaceView !== "builder") return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       setPreviewState("loading");
@@ -454,7 +475,7 @@ export default function Home() {
       }
     }, 450);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [activeRecord, template]);
+  }, [activeRecord, template, workspaceView]);
   const readyCount = records.filter((record) => recordStatus(record, template) === "جاهز").length;
   const draftCount = records.filter((record) => recordStatus(record, template) !== "جاهز").length;
   const activeIssues = useMemo(() => validateRecord(activeRecord, template), [activeRecord, template]);
@@ -776,9 +797,13 @@ export default function Home() {
             <p className="brand-caption">تجهيز نماذج التأمينات</p>
           </div>
         </div>
-        <div className="topbar-template-tabs" aria-label="اختيار نموذج التأمينات">
-          {(Object.keys(TEMPLATE_LABELS) as TemplateId[]).map((id) => <button key={id} className={template === id ? "topbar-template-tab topbar-template-tab-active" : "topbar-template-tab"} onClick={() => changeTemplate(id)}><FileText size={14} />{TEMPLATE_LABELS[id]}</button>)}
+        <div className="workspace-switcher" aria-label="اختيار مساحة العمل">
+          <button type="button" className={workspaceView === "builder" ? "workspace-switch workspace-switch-active" : "workspace-switch"} onClick={() => changeWorkspace("builder")}><LayoutDashboard size={15} /> صانع النماذج</button>
+          <button type="button" className={workspaceView === "library" ? "workspace-switch workspace-switch-active" : "workspace-switch"} onClick={() => changeWorkspace("library")}><Library size={15} /> مكتبة النماذج</button>
         </div>
+        {workspaceView === "builder" && <div className="topbar-template-tabs" aria-label="اختيار نموذج التأمينات">
+          {(Object.keys(TEMPLATE_LABELS) as TemplateId[]).map((id) => <button key={id} className={template === id ? "topbar-template-tab topbar-template-tab-active" : "topbar-template-tab"} onClick={() => changeTemplate(id)}><FileText size={14} />{TEMPLATE_LABELS[id]}</button>)}
+        </div>}
         <div className="topbar-actions">
           <div className="connection-state"><span className="state-dot" /> يعمل محليًا على جهازك</div>
           <button className="icon-button" aria-label="المساعدة"><CircleHelp size={18} /></button>
@@ -791,25 +816,32 @@ export default function Home() {
           <div className="sidebar-inner">
             <div className="sidebar-kicker">مساحة العمل</div>
             <nav className="main-nav" aria-label="التنقل الرئيسي">
-              <button className="nav-item nav-item-active"><LayoutDashboard size={17} /> لوحة النماذج <span className="nav-count">{records.length}</span></button>
+              <button type="button" className={workspaceView === "builder" ? "nav-item nav-item-active" : "nav-item"} onClick={() => changeWorkspace("builder")}><LayoutDashboard size={17} /> صانع النماذج <span className="nav-count">{records.length}</span></button>
+              <button type="button" className={workspaceView === "library" ? "nav-item nav-item-active" : "nav-item"} onClick={() => changeWorkspace("library")}><Library size={17} /> مكتبة النماذج <span className="nav-count">77</span></button>
             </nav>
             <div className="sidebar-rule" />
             <div className="sidebar-guide" aria-label="دليل الاستخدام السريع">
-              <p className="guide-title"><CircleHelp size={15} /> شرح سريع</p>
-              <ol>
+              <p className="guide-title"><CircleHelp size={15} /> {workspaceView === "builder" ? "شرح سريع" : "استخدام المكتبة"}</p>
+              {workspaceView === "builder" ? <ol>
                 <li><b>1</b><span>اختر س1 أو س2 أو س6 أو نموذج 31 من أعلى الصفحة.</span></li>
                 <li><b>2</b><span>نزّل قالب Excel واملأ البيانات.</span></li>
                 <li><b>3</b><span>ارفع الملف وراجع البيانات المدخلة.</span></li>
                 <li><b>4</b><span>نزّل ملف PDF الجاهز للطباعة.</span></li>
-              </ol>
+              </ol> : <ol>
+                <li><b>1</b><span>ابحث برقم النموذج أو اسمه.</span></li>
+                <li><b>2</b><span>افتح القسم المناسب للخدمة.</span></li>
+                <li><b>3</b><span>عاين النموذج قبل استخدامه.</span></li>
+                <li><b>4</b><span>حمّل ملف PDF الأصلي.</span></li>
+              </ol>}
             </div>
             <div className="sidebar-note sidebar-security">
-              <div className="note-seal"><ShieldCheck size={16} /></div><div><p>بياناتك تبقى هنا</p><span>المعالجة تتم داخل المتصفح ولا نرفع الملفات إلى خادم.</span></div>
+              <div className="note-seal"><ShieldCheck size={16} /></div><div><p>{workspaceView === "builder" ? "بياناتك تبقى هنا" : "تحميل عند الطلب"}</p><span>{workspaceView === "builder" ? "المعالجة تتم داخل المتصفح ولا نرفع الملفات إلى خادم." : "لا يتم تحميل ملفات PDF إلا بعد اختيار العرض أو التحميل."}</span></div>
             </div>
           </div>
         </aside>
 
         <main className="main-content">
+          {workspaceView === "builder" ? <>
           <section className="page-intro">
             <div className="intro-copy">
               <div className="breadcrumb"><span>لوحة النماذج</span><ArrowLeft size={13} /><strong>{TEMPLATE_LABELS[template]}</strong></div>
@@ -939,10 +971,12 @@ export default function Home() {
             </aside>
           </section>
 
-          <footer className="app-footer"><span>نموذجي © 2026</span><span>{TEMPLATE_LABELS[template]} · تجهيز نماذج التأمينات</span><span>تصميم وتطوير حازم موسى</span></footer>
+          </> : <Suspense fallback={<div className="library-loading"><Loader2 className="spin" size={24} /><span>جاري فتح مكتبة النماذج...</span></div>}><FormsLibrary /></Suspense>}
+          <footer className="app-footer"><span>نموذجي © 2026</span><span>{workspaceView === "builder" ? `${TEMPLATE_LABELS[template]} · تجهيز نماذج التأمينات` : "مكتبة نماذج التأمينات الاجتماعية"}</span><span>تصميم وتطوير حازم موسى</span></footer>
         </main>
       </div>
     </div>
   );
 }
+
 
