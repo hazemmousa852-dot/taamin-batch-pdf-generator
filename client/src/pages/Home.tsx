@@ -597,10 +597,19 @@ export default function Home() {
   async function handleExcel(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    setFileName(file.name);
     setIsProcessing(true);
     try {
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+      if (file.size > 15 * 1024 * 1024) throw new Error("حجم ملف Excel يجب ألا يتجاوز ١٥ ميجابايت.");
+      const maxDataRows = 10000;
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true, sheetRows: maxDataRows + 2 });
+      for (const sheet of Object.values(workbook.Sheets)) {
+        const address = sheet["!fullref"] ?? sheet["!ref"];
+        if (!address) continue;
+        const range = XLSX.utils.decode_range(address);
+        if (range.e.r - range.s.r > maxDataRows) {
+          throw new Error("قسّم الملف إلى دفعات لا تتجاوز ١٠٬٠٠٠ صف بيانات في كل ورقة.");
+        }
+      }
       const nextDeclarations = template === "s2" ? readDeclarations(workbook) : [];
       // نموذج 31 يقرأ من ورقته الواحدة (ويقبل أسماء الأوراق الأقدم للتوافق)،
       // وباقي النماذج تقرأ من ورقة المؤمن عليهم. وإن كانت الورقة المفضّلة فارغة
@@ -644,6 +653,7 @@ export default function Home() {
         return [record];
       });
       if (!imported.length && template === "s2" && nextDeclarations.length) {
+        setFileName(file.name);
         setDeclarations(nextDeclarations);
         setStandaloneDeclarations(true);
         const empty = makeEmptyRecord();
@@ -664,6 +674,7 @@ export default function Home() {
         setDeclarations(nextDeclarations);
         setStandaloneDeclarations(false);
       }
+      setFileName(file.name);
       setRecords(imported);
       setSelectedIds(new Set(imported.map((record) => record.id)));
       const firstIncomplete = imported.find((record) => validateRecord(record, template).length > 0);
