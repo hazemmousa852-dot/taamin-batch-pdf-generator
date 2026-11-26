@@ -27,6 +27,7 @@ import {
   Loader2,
   Menu,
   MoreHorizontal,
+  PlayCircle,
   Plus,
   Printer,
   Search,
@@ -406,6 +407,43 @@ function DateFieldInput({ id, value, onChange, placeholder, invalid }: {
       aria-hidden="true"
     />
   </div>;
+}
+
+function TutorialVideo() {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <details
+      className="mx-auto mb-5 max-w-[1230px] rounded-xl border border-[#e4e0d8] bg-white"
+      onToggle={(event) => setIsOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer rounded-xl px-4 py-3 font-bold focus-visible:outline-2 focus-visible:outline-offset-2">
+        <PlayCircle className="me-2 inline-block align-middle text-[#926024]" size={20} aria-hidden="true" />
+        شرح استخدام الأداة
+      </summary>
+      {isOpen && (
+        <div className="px-4 pb-4">
+          <p className="mb-3 text-sm">شاهد طريقة تجهيز نماذج التأمينات من Excel ومراجعتها قبل الطباعة.</p>
+          <iframe
+            className="block aspect-video min-h-[200px] w-full max-w-[720px] rounded-lg border-0"
+            src="https://www.youtube.com/embed/M8ZcSEDCSOY"
+            title="شرح استخدام أداة نموذجي من حازم موسى"
+            allow="encrypted-media; picture-in-picture"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+          <a
+            className="mt-3 inline-block text-sm font-semibold underline"
+            href="https://youtu.be/M8ZcSEDCSOY"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            مشاهدة على يوتيوب
+          </a>
+        </div>
+      )}
+    </details>
+  );
 }
 
 export default function Home() {
@@ -877,6 +915,8 @@ export default function Home() {
               <div className="visual-stamp"><Check size={16} /> جاهز</div>
             </div>
           </section>
+
+          <TutorialVideo />
 
           <section className="summary-strip" aria-label="ملخص السجلات">
             <span className="summary-spine" aria-hidden="true" />
